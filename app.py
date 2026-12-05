@@ -19,7 +19,9 @@ from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 
 # push2 过载时会 302 跳到 push2delay，也会直接 502/超时；备用域名成功率更高，优先用它
-HOSTS = ["https://push2delay.eastmoney.com", "https://push2.eastmoney.com"]
+# 2026-12-05 实测：主域名与 push2delay 同时 502 时，编号节点 48.push2 仍可达，故纳入兜底链
+HOSTS = ["https://push2delay.eastmoney.com", "https://48.push2.eastmoney.com",
+         "https://push2.eastmoney.com", "https://82.push2.eastmoney.com"]
 STATIC = Path(__file__).parent / "static"
 PAGE_SIZE = 500
 RESULT_CAP = 300
@@ -67,7 +69,7 @@ def fetch_page(pn):
     """单页拉取：双域名轮换重试，最终失败返回 None。
     注意：该接口单页实际最多返回 100 条（pz 传 500 也一样），pn 按 100 步进。"""
     path = CLIST_PATH.format(pn=pn)
-    for _ in range(4):
+    for _ in range(2):  # 4 个域名 × 2 轮 = 8 次尝试，与原 2 域名 × 4 轮同预算、覆盖更广
         for host in HOSTS:
             try:
                 data = fetch_json(host + path, timeout=6)
@@ -233,6 +235,7 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8768)
+    ap.add_argument("--host", default="127.0.0.1")
     args = ap.parse_args()
-    print(f"A股简易选股器已启动: http://127.0.0.1:{args.port}")
-    ThreadingHTTPServer(("127.0.0.1", args.port), Handler).serve_forever()
+    print(f"A股简易选股器已启动: http://{args.host}:{args.port}")
+    ThreadingHTTPServer((args.host, args.port), Handler).serve_forever()
